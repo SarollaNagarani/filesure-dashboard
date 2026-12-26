@@ -1,0 +1,3 @@
+[submodule "app/src/main/cpp/libopus"]
+	path = app/src/main/cpp/libopus
+	url = https://gitlab.xiph.org/xiph/opus.git
