@@ -1,7 +1,7 @@
 // Runs the cleaning steps in order:  validate -> normalize -> reconcile
 import { checkFile, isObject } from './validate.js';
 import { normalizeFiling } from './normalize.js';
-import { removeDuplicates, pickAccountsByYear, findMissingYears } from './reconcile.js';
+import { removeDuplicates, pickAccountsByYear, findMissingYears, buildAuditTrail } from './reconcile.js';
 import { buildTrends } from './financials.js';
 import { buildFindings } from './findings.js';
 import { buildShareholders, buildInsights, buildTimeline } from './story.js';
@@ -28,6 +28,7 @@ export function processFilings(data) {
     duplicates,
     rejected,
     years,
+    auditTrail: buildAuditTrail(duplicates, years),
     missingYears: findMissingYears(years),
   };
 

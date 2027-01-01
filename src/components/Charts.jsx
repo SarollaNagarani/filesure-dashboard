@@ -1,22 +1,26 @@
+import { useState } from 'react';
 import {
-  Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine,
+  CartesianGrid, LabelList, Legend, Line, LineChart, ReferenceLine,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { buildChartData } from '../processing/chartData.js';
 import { formatLakhs } from '../processing/company.js';
+import Icon from './Icon.jsx';
 
-const PURPLE = '#a75fb6';
-const RED = '#c2413b';
+const PURPLE = '#7b1fa2';
+const LILAC = '#c79be8';
 const AMBER = '#b45309';
+const TABS = [['money', 'Revenue & Profit'], ['margin', 'Profit Margin']];
 
 export default function Charts({ trends, missingYears }) {
+  const [tab, setTab] = useState('money');
   const rows = buildChartData(trends, missingYears);
   const suspect = trends.filter((row) => row.flag === 'suspect').map((row) => row.year);
 
   if (trends.length === 0) {
     return (
       <section id="performance" className="card">
-        <h2>Financial performance</h2>
+        <h2>Financial Performance</h2>
         <p className="muted">There are no accounts to chart.</p>
       </section>
     );
@@ -24,71 +28,76 @@ export default function Charts({ trends, missingYears }) {
 
   return (
     <section id="performance" className="card">
-      <h2>Financial performance</h2>
+      <div className="card-title">
+        <span className="tile small-tile"><Icon name="bars" /></span>
+        <h2>Financial Performance</h2>
+        <div className="tabs">
+          {TABS.map(([key, name]) => (
+            <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{name}</button>
+          ))}
+        </div>
+      </div>
       {suspect.length > 0 && (
-        <p className="warning-note">⚠ FY {suspect.join(', ')} may be a data error. It is shown as reported.</p>
+        <p className="warning-note small">⚠ FY {suspect.join(', ')} may be a data error. It is shown as reported.</p>
       )}
       {missingYears.length > 0 && (
-        <p className="muted small">Gaps mean no accounts in this data: FY {missingYears.join(', ')}.</p>
+        <p className="muted small">No accounts in this data for FY {missingYears.join(', ')}.</p>
       )}
 
-      <Chart title="Revenue (₹ lakhs)">
-        <LineChart data={rows}>
-          {axes(rows)}
-          <Line dataKey="revenue" stroke={PURPLE} strokeWidth={2} dot={<Dot />}
-            connectNulls={false} isAnimationActive={false} />
-        </LineChart>
-      </Chart>
-
-      <Chart title="Profit and loss (₹ lakhs)">
-        <BarChart data={rows}>
-          {axes(rows)}
-          <ReferenceLine y={0} stroke="#64748b" />
-          <Bar dataKey="profit" maxBarSize={36} isAnimationActive={false}>
-            {rows.map((row) => (
-              <Cell key={row.year}
-                fill={row.flag === 'suspect' ? AMBER : row.profit < 0 ? RED : PURPLE} />
-            ))}
-          </Bar>
-        </BarChart>
-      </Chart>
-
-      <Chart title="Profit margin (%)">
-        <LineChart data={rows}>
-          {axes(rows)}
-          <ReferenceLine y={0} stroke="#64748b" />
-          <Line dataKey="margin" stroke={PURPLE} strokeWidth={2} dot={<Dot />}
-            connectNulls={false} isAnimationActive={false} />
-        </LineChart>
-      </Chart>
+      <ResponsiveContainer width="100%" height={320}>
+        {tab === 'money' ? (
+          <LineChart data={rows} margin={{ top: 20, right: 24 }}>
+            {axes(<Details rows={rows} />)}
+            <Legend verticalAlign="top" height={32} iconType="circle" itemSorter={null} />
+            <ReferenceLine y={0} stroke="#64748b" />
+            {gapMarkers(missingYears)}
+            <Line name="Revenue (₹ lakhs)" dataKey="revenue" stroke={PURPLE} strokeWidth={2.5}
+              dot={<Dot />} isAnimationActive={false}>
+              <LabelList dataKey="revenue" position="top" offset={10} fontSize={11} />
+            </Line>
+            <Line name="Profit (₹ lakhs)" dataKey="profit" stroke={LILAC} strokeWidth={2.5}
+              dot={<Dot color={LILAC} />} isAnimationActive={false} />
+          </LineChart>
+        ) : (
+          <LineChart data={rows} margin={{ top: 20, right: 24 }}>
+            {axes(<Details rows={rows} />)}
+            <ReferenceLine y={0} stroke="#64748b" />
+            {gapMarkers(missingYears)}
+            <Line dataKey="margin" stroke={PURPLE} strokeWidth={2.5} dot={<Dot />} isAnimationActive={false}>
+              <LabelList dataKey="margin" position="top" offset={10} fontSize={11} formatter={percent} />
+            </Line>
+          </LineChart>
+        )}
+      </ResponsiveContainer>
     </section>
   );
 }
 
-function Chart({ title, children }) {
-  return (
-    <figure className="chart">
-      <figcaption>{title}</figcaption>
-      <ResponsiveContainer width="100%" height={230}>{children}</ResponsiveContainer>
-    </figure>
-  );
-}
+const percent = (value) => (value === null || value === undefined ? '' : `${value}%`);
 
 // A plain function, not a component, so Recharts can see the axes.
-function axes(rows) {
+function axes(details) {
   return [
-    <CartesianGrid key="grid" stroke="#eef0f3" vertical={false} />,
+    <CartesianGrid key="grid" stroke="#ece6f5" />,
     <XAxis key="x" dataKey="year" tick={{ fontSize: 12 }} />,
     <YAxis key="y" tick={{ fontSize: 12 }} width={48} />,
-    <Tooltip key="tip" content={<Details rows={rows} />} />,
+    <Tooltip key="tip" content={details} />,
   ];
 }
 
+// A dashed line labelled "No data" on each year without accounts.
+function gapMarkers(years) {
+  return years.map((year) => (
+    <ReferenceLine key={year} x={year} stroke={AMBER} strokeDasharray="4 4"
+      label={{ value: 'No data', angle: -90, fill: AMBER, fontSize: 11, position: 'insideLeft' }} />
+  ));
+}
+
 // Amber, larger dot for a suspicious year.
-function Dot({ cx, cy, payload, value }) {
-  if (value === null || cy === null || cy === undefined) return null;
+function Dot({ cx, cy, payload, value, color = PURPLE }) {
+  if (value === null || value === undefined || cy === null || cy === undefined) return null;
   const bad = payload.flag === 'suspect';
-  return <circle cx={cx} cy={cy} r={bad ? 7 : 4} fill={bad ? AMBER : PURPLE} stroke="#fff" strokeWidth={2} />;
+  return <circle cx={cx} cy={cy} r={bad ? 7 : 4} fill={bad ? AMBER : color} stroke="#fff" strokeWidth={2} />;
 }
 
 function Details({ active, label, rows }) {
